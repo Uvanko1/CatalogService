@@ -3,13 +3,11 @@ FROM mcr.microsoft.com/dotnet/sdk:10.0 AS build
 
 WORKDIR /src
 
-COPY ["CatalogService/CatalogService.csproj", "CatalogService/"]
+COPY ["CatalogService.csproj", "./"]
 
-RUN dotnet restore "CatalogService/CatalogService.csproj"
+RUN dotnet restore "CatalogService.csproj"
 
 COPY . .
-
-WORKDIR /src/CatalogService
 
 RUN dotnet publish "CatalogService.csproj" \
     -c Release \
