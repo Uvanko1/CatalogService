@@ -127,8 +127,6 @@ public async Task<SubmissionDecision> ApplyDecisionAsync(
 
             submission.Status = "approved";
 
-            // Сначала сохраняем категорию и объект.
-            // После этого у них уже будут ID.
             await _catalogStore.SaveAllChangesAsync();
 
             submission.ResultObjectId = newObject.Id;
@@ -159,7 +157,6 @@ public async Task<SubmissionDecision> ApplyDecisionAsync(
 
         _catalogStore.AddSubmissionDecision(decision);
 
-        // Теперь решение сохраняется уже с заполненными ID.
         await _catalogStore.SaveAllChangesAsync();
 
         await transaction.CommitAsync();

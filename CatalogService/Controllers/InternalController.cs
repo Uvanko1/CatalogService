@@ -52,7 +52,7 @@ public class InternalController : ControllerBase
         [FromBody] ResolveCatalogObjectsRequestDto request)
     {
         if (
-            !IsAuthorized(_internalServiceOptions.CommunityServiceToken) ||
+            !IsAuthorized(_internalServiceOptions.CommunityServiceToken) &&
             !IsAuthorized(_internalServiceOptions.CollectionServiceToken)
         )
         {
