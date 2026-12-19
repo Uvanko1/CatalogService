@@ -59,6 +59,14 @@ public class CatalogStore
         return await CatalogDbContext.CatalogObjects.FirstOrDefaultAsync(x => x.Id == id);
     }
 
+    public async Task<List<CatalogObject>> GetObjectsByIdsAsync(List<int> objectIds)
+    {
+        return await CatalogDbContext.CatalogObjects
+            .Where(x => objectIds.Contains(x.Id))
+            .Include(x => x.Category)
+            .ToListAsync();
+    }
+
     public async Task<int> AddCatalogObjectAsync(CatalogObject catalogObject)
     {
         CatalogDbContext.CatalogObjects.Add(catalogObject);
@@ -150,5 +158,21 @@ public class CatalogStore
             .Where(s => s.SubmitterId == submitterId)
             .OrderByDescending(s => s.CreatedAt)
             .ToListAsync();
+    }
+
+    public async Task<List<CatalogSubmission>> GetPendingSubmissionsAsync()
+    {
+        return await CatalogDbContext.CatalogSubmissions
+            .Where(s => s.Status == "pending")
+            .OrderBy(s => s.CreatedAt)
+            .ThenBy(s => s.Id)
+            .ToListAsync();
+    }
+
+    public async Task<SubmissionDecision?> GetSubmissionDecisionByOperationIdAsync(
+        Guid operationId)
+    {
+        return await CatalogDbContext.SubmissionDecisions
+            .FirstOrDefaultAsync(x => x.OperationId == operationId);
     }
 }

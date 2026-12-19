@@ -1,5 +1,6 @@
 
 using Microsoft.AspNetCore.Http;
+using Microsoft.AspNetCore.Mvc;
 using System.ComponentModel.DataAnnotations;
 
 namespace CatalogService.DTOs;
@@ -7,16 +8,20 @@ namespace CatalogService.DTOs;
 public class CatalogSubmissionDto : IValidatableObject
 {
     [Required(ErrorMessage = "Название обязательно")]
+    [FromForm(Name = "title")]
     public string Title { get; set; } = string.Empty;
 
     [Range(1, int.MaxValue, ErrorMessage = "ID категории должен быть больше нуля")]
+    [FromForm(Name = "category_id")]
     public int? CategoryId { get; set; }
 
+    [FromForm(Name = "proposed_category_name")]
     public string? ProposedCategoryName { get; set; }
+    [FromForm(Name = "decription")]
 
     [StringLength(5000, ErrorMessage = "Описание не должно превышать 5000 символов")]
     public string? Description { get; set; }
-
+    [FromForm(Name = "image")]
     public IFormFile? Image { get; set; }
 
     public IEnumerable<ValidationResult> Validate(ValidationContext validationContext)

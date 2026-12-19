@@ -28,7 +28,7 @@ public class BooksImportService
     public async Task ImportBooksAsync()
     {
         var categories = await _catalogStore.GetCategories();
-        var booksCategory = categories.First(x => x.NormalizedName == "books").Id;
+        var booksCategory = categories.First(x => x.NormalizedName == "книги").Id;
         _httpClient.DefaultRequestHeaders.Add("x-api-key", _reBooksApiOptions.ApiKey);
         using var response = await _httpClient.GetAsync(_reBooksApiOptions.BaseUrl);
         response.EnsureSuccessStatusCode();

@@ -1,4 +1,4 @@
-namespace CatalogService.Models;
+namespace CatalogService.DTOs;
 
 public class CapabilityDto
 {

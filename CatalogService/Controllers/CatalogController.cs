@@ -1,14 +1,13 @@
 using Microsoft.AspNetCore.Mvc;
 using CatalogService.DTOs;
 using CatalogService.Services;
-using CatalogService.Models;
 using System.Net.Http.Headers;
 
 namespace CatalogService.Controllers;
 
 
 [ApiController]
-[Route("/[controller]")]
+[Route("catalog")]
 public class CatalogController: ControllerBase
 {
     private readonly CatalogQueryService CatalogQueryService;

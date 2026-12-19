@@ -57,7 +57,7 @@ public class AnimeImportService
                 }"
         };
         var categories = await _catalogStore.GetCategories();
-        var animeCategory = categories.First(x => x.NormalizedName == "anime").Id;
+        var animeCategory = categories.First(x => x.NormalizedName == "аниме").Id;
         var response = await client.SendQueryAsync<AnimesDto>(request);
         Console.WriteLine(response.Data.animes.First());
         foreach (var anime in response.Data.animes)

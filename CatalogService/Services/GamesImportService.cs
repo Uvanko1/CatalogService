@@ -28,7 +28,7 @@ public class GamesImportService
     public async Task ImportGamesAsync()
     {
         var categories = await _catalogStore.GetCategories();
-        var gamesCategory = categories.First(x => x.NormalizedName == "games").Id;
+        var gamesCategory = categories.First(x => x.NormalizedName == "видеоигры").Id;
         using var response = await _httpClient.GetAsync(_steamApiOptions.PopularGamesUrl);
         response.EnsureSuccessStatusCode();
         var responseContent = await response.Content.ReadFromJsonAsync<SteamResponseDto>();

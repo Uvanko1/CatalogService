@@ -1,5 +1,5 @@
-using CatalogService.DTOs;
 using CatalogService.Models;
+using CatalogService.DTOs;
 using CatalogService.Models.Enums;
 using System.Text.RegularExpressions;
 
@@ -14,137 +14,165 @@ public class SubmissionDecisionService : ISubmissionDecisionService
         _catalogStore = catalogStore;
     }
 
-    public async Task<SubmissionDecision> ApplyDecisionAsync(
-        int submissionId,
-        SubmissionDecisionDto submissionDecision
-    )
+    
+public async Task<SubmissionDecision> ApplyDecisionAsync(
+    int submissionId,
+    SubmissionDecisionDto submissionDecision)
+{
+    ValidateDecision(submissionDecision);
+
+    await using var transaction =
+        await _catalogStore.BeginTransactionAsync();
+
+    try
     {
+        var operationDecision =
+            await _catalogStore.GetSubmissionDecisionByOperationIdAsync(
+                submissionDecision.OperationId
+            );
+
+        if (operationDecision != null)
+        {
+            if (operationDecision.SubmissionId == submissionId)
+            {
+                await transaction.CommitAsync();
+                return operationDecision;
+            }
+
+            throw new InvalidOperationException(
+                "OperationId уже использован для другой заявки"
+            );
+        }
+
+        var submission =
+            await _catalogStore.GetSubmissionForUpdateAsync(submissionId);
+
+        if (submission == null)
+        {
+            throw new KeyNotFoundException("Заявка не найдена");
+        }
+
+        var existingDecision =
+            await _catalogStore.GetSubmissionDecisionAsync(submissionId);
+
+        if (existingDecision != null)
+        {
+            throw new InvalidOperationException(
+                "Заявка уже обработана другой операцией"
+            );
+        }
+
         Category? category = null;
-        SubmissionDecision decision;
         CatalogObject? newObject = null;
-        ValidateDecision(submissionDecision);
-        await using var transaction = await _catalogStore.BeginTransactionAsync();
-        try
-        {
-            var submission = await _catalogStore.GetSubmissionForUpdateAsync(submissionId);
+        bool categoryCreated = false;
 
-            if (submission == null)
+        if (submissionDecision.Action == SubmissionDecisionAction.Approve)
+        {
+            int? categoryId = submissionDecision.ResolvedCategoryId;
+            string? categoryName = submissionDecision.ResolvedCategoryName;
+
+            if (!categoryId.HasValue && categoryName is null)
             {
-                throw new KeyNotFoundException("Заявка не найдена");
+                categoryId = submission.CategoryId;
+                categoryName = submission.ProposedCategoryName;
             }
 
-            var existingDecision = await _catalogStore.GetSubmissionDecisionAsync(submissionId);
-
-            if (existingDecision != null)
+            if (!string.IsNullOrWhiteSpace(categoryName))
             {
-                if (submissionDecision.OperationId == existingDecision.OperationId)
-                {
-                    await transaction.CommitAsync();
-                    return existingDecision;
-                }
-
-                throw new InvalidOperationException(
-                    "Заявка уже обработана другой операцией"
+                string normalizedName = Regex.Replace(
+                    categoryName.Trim().ToLowerInvariant(),
+                    @"\s+",
+                    "_"
                 );
-            }
-            if (submissionDecision.Action == SubmissionDecisionAction.Approve)
-            {
-                int? categoryId;
-                string? categoryName;
 
-                if (submissionDecision.ResolvedCategoryId.HasValue ||
-                    submissionDecision.ResolvedCategoryName is not null)
-                {
-                    categoryId = submissionDecision.ResolvedCategoryId;
-                    categoryName = submissionDecision.ResolvedCategoryName;
-                }
-                else
-                {
-                    categoryId = submission.CategoryId;
-                    categoryName = submission.ProposedCategoryName;
-                }
-                if (!string.IsNullOrWhiteSpace(categoryName))
-                {
-                    var normalizedName = Regex.Replace(
-                        categoryName.Trim().ToLowerInvariant(),
-                        @"\s+",
-                        "_"
-                    );
-                    var categoryExist = await _catalogStore
-                        .GetCategoryByNormalizedNameAsync(normalizedName);
-                    if (categoryExist == null)
-                    {
-                        category = new Category
-                        {
-                            Name = categoryName.Trim(),
-                            NormalizedName = normalizedName
-                        };
-                        _catalogStore.AddCategory(category);
-                    }
-                    else
-                    {
-                        category = categoryExist;
-                    }
-                }
-                else if (categoryId.HasValue)
-                {
-                    var existingCategory = await _catalogStore
-                        .GetCategoryByIdAsync(categoryId.Value);
-                    if (existingCategory == null)
-                    {
-                        throw new KeyNotFoundException("Категория не найдена");
-                    }
+                category = await _catalogStore
+                    .GetCategoryByNormalizedNameAsync(normalizedName);
 
-                    category = existingCategory;
-                }
-                else
+                if (category == null)
                 {
-                    throw new ArgumentException("Необходимо указать категорию");
+                    category = new Category
+                    {
+                        Name = categoryName.Trim(),
+                        NormalizedName = normalizedName
+                    };
+
+                    _catalogStore.AddCategory(category);
+                    categoryCreated = true;
                 }
-                newObject = new CatalogObject
+            }
+            else if (categoryId.HasValue)
+            {
+                category = await _catalogStore
+                    .GetCategoryByIdAsync(categoryId.Value);
+
+                if (category == null)
                 {
-                    Title = submission.Title,
-                    Description = submission.Description,
-                    ImageKey = submission.ImageKey,
-                    Category = category
-                };
-                _catalogStore.AddCatalogObject(newObject);
-                submission.Status = "approved";
+                    throw new KeyNotFoundException("Категория не найдена");
+                }
             }
-            else if (submissionDecision.Action == SubmissionDecisionAction.Reject)
+            else
             {
-                submission.Status = "rejected";
-                submission.RejectionReason = submissionDecision.RejectionReason;
+                throw new ArgumentException("Необходимо указать категорию");
             }
-            decision = new SubmissionDecision
+
+            newObject = new CatalogObject
             {
-                OperationId = submissionDecision.OperationId,
-                SubmissionId = submissionId,
-                Action = submissionDecision.Action,
-                ResolvedCategoryId = submissionDecision.ResolvedCategoryId,
-                ResolvedCategoryName = submissionDecision.ResolvedCategoryName,
-                ResultCategoryId = 
-                    submissionDecision.Action == SubmissionDecisionAction.Approve 
-                    ? category?.Id : null,
-                CreatedAt = DateTime.UtcNow
+                Title = submission.Title,
+                Description = submission.Description,
+                ImageKey = submission.ImageKey,
+                Category = category
             };
-            _catalogStore.AddSubmissionDecision(decision);
+
+            _catalogStore.AddCatalogObject(newObject);
+
+            submission.Status = "approved";
+
+            // Сначала сохраняем категорию и объект.
+            // После этого у них уже будут ID.
             await _catalogStore.SaveAllChangesAsync();
-            if (submissionDecision.Action == SubmissionDecisionAction.Approve)
-            {
-                submission.ResultObjectId = newObject?.Id;
-                decision.ResultObjectId = newObject?.Id;
-                await _catalogStore.SaveAllChangesAsync();
-            }
-            await transaction.CommitAsync();
-            return decision;
+
+            submission.ResultObjectId = newObject.Id;
         }
-        catch
+        else
         {
-             await transaction.RollbackAsync();
-            throw;
+            submission.Status = "rejected";
+            submission.RejectionReason =
+                string.IsNullOrWhiteSpace(submissionDecision.RejectionReason)
+                    ? null
+                    : submissionDecision.RejectionReason.Trim();
         }
+
+        var decision = new SubmissionDecision
+        {
+            OperationId = submissionDecision.OperationId,
+            SubmissionId = submissionId,
+            Action = submissionDecision.Action,
+
+            ResolvedCategoryId = categoryCreated ? null : category?.Id,
+            ResolvedCategoryName = categoryCreated ? category?.Name : null,
+
+            ResultObjectId = newObject?.Id,
+            ResultCategoryId = category?.Id,
+
+            CreatedAt = DateTime.UtcNow
+        };
+
+        _catalogStore.AddSubmissionDecision(decision);
+
+        // Теперь решение сохраняется уже с заполненными ID.
+        await _catalogStore.SaveAllChangesAsync();
+
+        await transaction.CommitAsync();
+
+        return decision;
     }
+    catch
+    {
+        await transaction.RollbackAsync();
+        throw;
+    }
+}
+
 
     private static void ValidateDecision(SubmissionDecisionDto decision)
     {
@@ -172,7 +200,9 @@ public class SubmissionDecisionService : ISubmissionDecisionService
 
             if (hasCategoryId && decision.ResolvedCategoryId <= 0)
             {
-                throw new ArgumentException("ID категории должен быть больше нуля");
+                throw new ArgumentException(
+                    "ID категории должен быть больше нуля"
+                );
             }
 
             if (hasCategoryName)
@@ -191,16 +221,16 @@ public class SubmissionDecisionService : ISubmissionDecisionService
                     );
                 }
             }
+
+            if (decision.RejectionReason is not null)
+            {
+                throw new ArgumentException(
+                    "При одобрении заявки нельзя указывать причину отклонения"
+                );
+            }
         }
         else if (decision.Action == SubmissionDecisionAction.Reject)
         {
-            if (string.IsNullOrWhiteSpace(decision.RejectionReason))
-            {
-                throw new ArgumentException(
-                    "При отклонении заявки необходимо указать причину"
-                );
-            }
-
             if (decision.ResolvedCategoryId.HasValue ||
                 decision.ResolvedCategoryName is not null)
             {
@@ -208,6 +238,19 @@ public class SubmissionDecisionService : ISubmissionDecisionService
                     "При отклонении заявки нельзя указывать категорию"
                 );
             }
+
+            if (decision.RejectionReason?.Length > 1000)
+            {
+                throw new ArgumentException(
+                    "Причина отклонения не должна превышать 1000 символов"
+                );
+            }
         }
+    }
+    public async Task<SubmissionDecision?> GetByOperationIdAsync(Guid operationId)
+    {
+        return await _catalogStore.GetSubmissionDecisionByOperationIdAsync(
+            operationId
+        );
     }
 }

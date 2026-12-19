@@ -39,11 +39,18 @@ builder.Services.Configure<ReBooksApiOptions>(
 builder.Services.Configure<UserServiceOptions>(
     builder.Configuration.GetSection("UserService")
 );
+builder.Services.Configure<CollectionServiceOptions>(
+    builder.Configuration.GetSection("CollectionService")
+);
+builder.Services.Configure<InternalServiceOptions>(
+    builder.Configuration.GetSection("InternalService")
+);
+builder.Services.AddHttpClient<ICollectionServiceClient, CollectionServiceClient>();
 builder.Services.AddHttpClient<FilmsImportService>();
 builder.Services.AddHttpClient<AnimeImportService>();
 builder.Services.AddHttpClient<GamesImportService>();
 builder.Services.AddHttpClient<BooksImportService>();
-builder.Services.AddScoped<IUserServiceClient, TestUserServiceClient>();
+builder.Services.AddScoped<IUserServiceClient, UserServiceClient>();
 builder.Services.AddSingleton<Amazon.S3.IAmazonS3, Amazon.S3.AmazonS3Client>(sp => 
     {
         var options = sp.GetRequiredService<Microsoft.Extensions.Options.IOptions<ObjectStorageOptions>>().Value;
@@ -64,6 +71,7 @@ builder.Services.AddSingleton<Amazon.S3.IAmazonS3, Amazon.S3.AmazonS3Client>(sp 
 builder.Services.AddScoped<ObjectStorageService>();
 builder.Services.AddScoped<CatalogQueryService>();
 builder.Services.AddScoped<ICatalogSubmissionService, CatalogSubmissionService>();
+builder.Services.AddScoped<ISubmissionDecisionService, SubmissionDecisionService>();
 builder.Services.AddEndpointsApiExplorer();
 builder.Services.AddSwaggerGen(options =>
 {
@@ -110,6 +118,7 @@ if (app.Environment.IsDevelopment())
         .GetRequiredService<CatalogDbContext>();
 
     await dbContext.Database.MigrateAsync();
+    await CatalogSeed.InitializeAsync(dbContext);
 }
 
 

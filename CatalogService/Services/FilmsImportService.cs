@@ -26,7 +26,7 @@ public class FilmsImportService
     public async Task ImportFilmsAsync()
     {
         var categories = await _catalogStore.GetCategories();
-        var filmsCategory = categories.First(x => x.NormalizedName == "films").Id;
+        var filmsCategory = categories.First(x => x.NormalizedName == "фильмы").Id;
         _httpClient.DefaultRequestHeaders.Add("X-API-KEY", _kinopoiskApiOptions.ApiKey);
         using var response = await _httpClient.GetAsync(
             $"{_kinopoiskApiOptions.BaseUrl}/films/collections?type=TOP_POPULAR_MOVIES&page=1"

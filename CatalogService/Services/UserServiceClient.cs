@@ -29,7 +29,8 @@ public class UserServiceClient: IUserServiceClient
             _userServiceOptions.IntrospectEndpoint
         );
         message.Headers.Authorization = 
-            new AuthenticationHeaderValue("Bearer", accessToken);
+            new AuthenticationHeaderValue("Bearer", _userServiceOptions.ServiceToken);
+        message.Content = JsonContent.Create(new { access_token = accessToken });
         using var response = await _httpClient.SendAsync(message);
         response.EnsureSuccessStatusCode();
         var responseData = await response.Content.ReadFromJsonAsync<UserServiceDto>();
