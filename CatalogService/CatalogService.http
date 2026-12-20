@@ -1,7 +1,7 @@
 GET http://localhost:5159/catalog/categories
 Accept: application/json
 
-GET http://localhost:5159/catalog/objects?q=чел&page=1
+GET http://localhost:5159/catalog/objects?cursor=20
 Accept: application/json
 
 GET http://localhost:5159/catalog/objects/1

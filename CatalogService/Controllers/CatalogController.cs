@@ -49,10 +49,11 @@ public class CatalogController: ControllerBase
 
     [Route("objects")]
     [HttpGet]
-    public async Task<ActionResult<List<ObjectPreviewDto>>> GetObjects(
+    public async Task<ActionResult<ObjectsResponseDto>> GetObjects(
         [FromQuery] string? q,
         [FromQuery] int? category_id,
-        [FromQuery] int page = 1)
+        [FromQuery] int limit = 20,
+        [FromQuery] int? cursor = null)
     {
         if (!string.IsNullOrWhiteSpace(q) && category_id.HasValue)
         {
@@ -64,7 +65,8 @@ public class CatalogController: ControllerBase
                 )
             );
         }
-        if (category_id < 1 && category_id.HasValue)
+
+        if (category_id.HasValue && category_id.Value < 1)
         {
             return BadRequest(
                 ErrorResponseFactory.Create(
@@ -74,20 +76,35 @@ public class CatalogController: ControllerBase
                 )
             );
         }
-        if (page < 1 || page > 1000)
+
+        if (limit < 1 || limit > 100)
         {
             return BadRequest(
                 ErrorResponseFactory.Create(
                     "ILLEGAL_ARGUMENT_VALUE",
-                    "Некорректное значение для страницы",
+                    "Некорректное значение limit",
                     HttpContext.TraceIdentifier
                 )
             );
         }
+
+        if (cursor.HasValue && cursor.Value < 0)
+        {
+            return BadRequest(
+                ErrorResponseFactory.Create(
+                    "ILLEGAL_ARGUMENT_VALUE",
+                    "Некорректное значение cursor",
+                    HttpContext.TraceIdentifier
+                )
+            );
+        }
+
         string? query = null;
+
         if (!string.IsNullOrWhiteSpace(q))
         {
             query = q.Trim();
+
             if (query.Length < 2)
             {
                 return BadRequest(
@@ -99,8 +116,14 @@ public class CatalogController: ControllerBase
                 );
             }
         }
-        
-        var objects = await CatalogQueryService.GetObjects(query, category_id, page);
+
+        var objects = await CatalogQueryService.GetObjects(
+            query,
+            category_id,
+            cursor ?? 0,
+            limit
+        );
+
         return Ok(objects);
     }
 

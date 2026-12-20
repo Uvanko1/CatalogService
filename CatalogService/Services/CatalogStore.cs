@@ -22,35 +22,42 @@ public class CatalogStore
     }
 
     public async Task<List<CatalogObject>> GetObjects(
-        string? query, int? categoryId, int page)
+        string? query,
+        int? categoryId,
+        int cursor,
+        int limit)
     {
-
         var objectsQuery = CatalogDbContext.CatalogObjects.AsQueryable();
 
         if (!string.IsNullOrEmpty(query))
         {
             query = EscapeLikePattern(query);
+
             objectsQuery = objectsQuery
-                .Where(x => EF.Functions.ILike(x.Title, $"%{query}%", "\\"))
+                .Where(x => EF.Functions.ILike(
+                    x.Title, $"%{query}%", "\\"))
                 .OrderBy(x =>
                     EF.Functions.ILike(x.Title, query, "\\") ? 0 :
                     EF.Functions.ILike(x.Title, $"{query}%", "\\") ? 1 : 2)
-                    .ThenBy(x => x.Title.ToLower()).ThenBy(x => x.Id);
+                .ThenBy(x => x.Title.ToLower())
+                .ThenBy(x => x.Id);
         }
         else
         {
-            objectsQuery = objectsQuery.OrderBy(x => x.Title.ToLower()).ThenBy(x => x.Id);
+            objectsQuery = objectsQuery
+                .OrderBy(x => x.Title.ToLower())
+                .ThenBy(x => x.Id);
         }
+
         if (categoryId.HasValue)
         {
-            objectsQuery = objectsQuery.Where(x => x.CategoryId == categoryId.Value);
+            objectsQuery = objectsQuery
+                .Where(x => x.CategoryId == categoryId.Value);
         }
 
-        Console.WriteLine(objectsQuery.ToQueryString());
-
         return await objectsQuery
-            .Skip((page - 1) * 20)
-            .Take(20)
+            .Skip(cursor)
+            .Take(limit + 1)
             .ToListAsync();
     }
 

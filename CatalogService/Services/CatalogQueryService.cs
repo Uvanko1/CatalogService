@@ -34,11 +34,36 @@ public class CatalogQueryService
 
         return result;
     }
-    public async Task<List<ObjectPreviewDto>> GetObjects(
-        string? query, int? categoryId, int page)
+    public async Task<ObjectsResponseDto> GetObjects(
+        string? query,
+        int? categoryId,
+        int cursor,
+        int limit)
     {
-        var result = new List<ObjectPreviewDto>();
-        var objects = await _catalogStore.GetObjects(query, categoryId, page);
+        var objects = await _catalogStore.GetObjects(
+            query,
+            categoryId,
+            cursor,
+            limit
+        );
+
+        bool hasNextPage = objects.Count > limit;
+
+        if (hasNextPage)
+        {
+            objects.RemoveAt(objects.Count - 1);
+        }
+
+        var result = new ObjectsResponseDto
+        {
+            NextCursor = hasNextPage ? cursor + limit : null
+        };
+
+        if (objects.Count == 0)
+        {
+            return result;
+        }
+
         var ratingRequest = new GetRatingSummariesRequestDto
         {
             ObjectIds = objects.Select(x => x.Id).ToList()
@@ -63,24 +88,33 @@ public class CatalogQueryService
         catch (TaskCanceledException)
         {
         }
+
         foreach (var obj in objects)
         {
-            string? ImageUrl = null;
+            string? imageUrl = null;
+
             if (obj.ImageKey != null)
             {
-                ImageUrl = await _objectStorageService.GetPresignedUrl(obj.ImageKey, TimeSpan.FromMinutes(15));
+                imageUrl = await _objectStorageService.GetPresignedUrl(
+                    obj.ImageKey,
+                    TimeSpan.FromMinutes(15)
+                );
             }
-            
-            result.Add(new ObjectPreviewDto
+
+            result.Items.Add(new ObjectPreviewDto
             {
                 id = obj.Id,
                 title = obj.Title,
                 CategoryId = obj.CategoryId,
-                ImageUrl = ImageUrl,
+                ImageUrl = imageUrl,
                 RatingSummary = ratingsAvailable
                     ? ratingsByObjectId.GetValueOrDefault(
                         obj.Id,
-                        new RatingDto { Average = null, Count = 0 }
+                        new RatingDto
+                        {
+                            Average = null,
+                            Count = 0
+                        }
                     )
                     : null,
 
@@ -89,6 +123,7 @@ public class CatalogQueryService
                     : RatingStatus.Unavailable
             });
         }
+
         return result;
     }
 
