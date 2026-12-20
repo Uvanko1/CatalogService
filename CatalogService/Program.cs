@@ -1,4 +1,5 @@
 using Microsoft.EntityFrameworkCore;
+using Microsoft.AspNetCore.Mvc;
 using Microsoft.OpenApi;
 using CatalogService.Data;
 using CatalogService.Services;
@@ -9,11 +10,40 @@ var builder = WebApplication.CreateBuilder(args);
 // Add services to the container.
 // Learn more about configuring OpenAPI at https://aka.ms/aspnet/openapi
 builder.Services.AddOpenApi();
-builder.Services.AddControllers().AddJsonOptions(options =>
+builder.Services.AddControllers()
+    .ConfigureApiBehaviorOptions(options =>
+    {
+        options.InvalidModelStateResponseFactory = context =>
+        {
+            var fields = context.ModelState
+                .Where(x => x.Value?.Errors.Count > 0)
+                .ToDictionary(
+                    x => x.Key,
+                    x => string.Join(
+                        "; ",
+                        x.Value!.Errors.Select(error =>
+                            string.IsNullOrWhiteSpace(error.ErrorMessage)
+                                ? "Некорректное значение"
+                                : error.ErrorMessage
+                        )
+                    )
+                );
+
+            var errorResponse = ErrorResponseFactory.Create(
+                "VALIDATION_FAILED",
+                "Ошибка валидации",
+                context.HttpContext.TraceIdentifier,
+                fields
+            );
+
+            return new BadRequestObjectResult(errorResponse);
+        };
+    })
+    .AddJsonOptions(options =>
     {
         options.JsonSerializerOptions.PropertyNamingPolicy =
             System.Text.Json.JsonNamingPolicy.SnakeCaseLower;
-        
+
         options.JsonSerializerOptions.Converters.Add(
             new System.Text.Json.Serialization.JsonStringEnumConverter(
                 System.Text.Json.JsonNamingPolicy.SnakeCaseLower
@@ -50,7 +80,7 @@ builder.Services.AddHttpClient<FilmsImportService>();
 builder.Services.AddHttpClient<AnimeImportService>();
 builder.Services.AddHttpClient<GamesImportService>();
 builder.Services.AddHttpClient<BooksImportService>();
-builder.Services.AddScoped<IUserServiceClient, UserServiceClient>();
+builder.Services.AddHttpClient<IUserServiceClient, UserServiceClient>();
 builder.Services.AddSingleton<Amazon.S3.IAmazonS3, Amazon.S3.AmazonS3Client>(sp => 
     {
         var options = sp.GetRequiredService<Microsoft.Extensions.Options.IOptions<ObjectStorageOptions>>().Value;

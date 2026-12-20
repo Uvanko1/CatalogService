@@ -20,11 +20,18 @@ public class CatalogQueryService
     public async Task<List<CategoryDto>> GetCategories()
     {
         var categories = await _catalogStore.GetCategories();
+
         var result = categories.Select(c => new CategoryDto
         {
             Id = c.Id,
-            Name = c.Name
+            Name = c.Name,
+            Capabilities = new CapabilityDto
+            {
+                SupportsStatus = c.Capabilities.SupportsStatus,
+                AllowedStatuses = c.Capabilities.AllowedStatuses
+            }
         }).ToList();
+
         return result;
     }
     public async Task<List<ObjectPreviewDto>> GetObjects(
@@ -156,11 +163,22 @@ public class CatalogQueryService
             ObjectIds = objects.Select(x => x.Id).ToList()
         };
 
-        var ratingResponse = await _collectionServiceClient
-            .GetRatingSummariesAsync(ratingRequest);
+        Dictionary<int, RatingDto?> ratingsByObjectId = new();
 
-        var ratingsByObjectId = ratingResponse.Items
-            .ToDictionary(x => x.ObjectId, x => x.RatingSummary);
+        try
+        {
+            var ratingResponse = await _collectionServiceClient
+                .GetRatingSummariesAsync(ratingRequest);
+
+            ratingsByObjectId = ratingResponse.Items
+                .ToDictionary(x => x.ObjectId, x => x.RatingSummary);
+        }
+        catch (HttpRequestException)
+        {
+        }
+        catch (TaskCanceledException)
+        {
+        }
 
         var result = new ResolveCatalogObjectsResponseDto();
 

@@ -48,7 +48,7 @@ Content-Disposition: form-data; name="category_id"
 GET http://localhost:5159/internal/catalog/submissions
 Authorization: Bearer catalog-collection-test-token-456
 
-POST http://localhost:5159/internal/catalog/submissions/1/decision
+POST http://localhost:5159/internal/catalog/submissions/152/decision
 Authorization: Bearer catalog-collection-test-token-456
 Content-Type: application/json
 

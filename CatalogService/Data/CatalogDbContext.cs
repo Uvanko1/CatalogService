@@ -155,6 +155,9 @@ public class CatalogDbContext : DbContext
 
             entity.Property(x => x.ResolvedCategoryName)
                 .HasMaxLength(100);
+
+            entity.Property(x => x.RejectionReason)
+                .HasMaxLength(1000);
             
             entity.HasOne<Category>()
                 .WithMany()

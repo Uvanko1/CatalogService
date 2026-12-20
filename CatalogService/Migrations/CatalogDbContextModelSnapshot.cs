@@ -161,6 +161,10 @@ namespace CatalogService.Migrations
                     b.Property<Guid>("OperationId")
                         .HasColumnType("uuid");
 
+                    b.Property<string>("RejectionReason")
+                        .HasMaxLength(1000)
+                        .HasColumnType("character varying(1000)");
+
                     b.Property<int?>("ResolvedCategoryId")
                         .HasColumnType("integer");
 

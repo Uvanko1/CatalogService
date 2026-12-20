@@ -17,7 +17,7 @@ public class CatalogSubmissionDto : IValidatableObject
 
     [FromForm(Name = "proposed_category_name")]
     public string? ProposedCategoryName { get; set; }
-    [FromForm(Name = "decription")]
+    [FromForm(Name = "description")]
 
     [StringLength(5000, ErrorMessage = "Описание не должно превышать 5000 символов")]
     public string? Description { get; set; }

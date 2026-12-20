@@ -12,4 +12,5 @@ public class SubmissionDecision
     public int? ResultObjectId { get; set; }
     public int? ResultCategoryId { get; set; }
     public DateTime CreatedAt { get; set; }
+    public string? RejectionReason { get; set; }
 }
