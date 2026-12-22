@@ -103,53 +103,20 @@ public class InternalController : ControllerBase
             );
         }
 
-        try
-        {
-            var result = await _submissionDecisionService.ApplyDecisionAsync(
-                id,
-                request
-            );
+        var result = await _submissionDecisionService.ApplyDecisionAsync(
+            id,
+            request
+        );
 
-            return Ok(new SubmissionDecisionResponseDto
-            {
-                OperationId = result.OperationId,
-                SubmissionId = result.SubmissionId,
-                Action = result.Action,
-                ResultObjectId = result.ResultObjectId,
-                ResultCategoryId = result.ResultCategoryId,
-                CreatedAt = result.CreatedAt
-            });
-        }
-        catch (KeyNotFoundException ex)
+        return Ok(new SubmissionDecisionResponseDto
         {
-            return NotFound(
-                ErrorResponseFactory.Create(
-                    "NOT_FOUND",
-                    ex.Message,
-                    HttpContext.TraceIdentifier
-                )
-            );
-        }
-        catch (InvalidOperationException ex)
-        {
-            return Conflict(
-                ErrorResponseFactory.Create(
-                    "CONFLICT",
-                    ex.Message,
-                    HttpContext.TraceIdentifier
-                )
-            );
-        }
-        catch (ArgumentException ex)
-        {
-            return BadRequest(
-                ErrorResponseFactory.Create(
-                    "VALIDATION_ERROR",
-                    ex.Message,
-                    HttpContext.TraceIdentifier
-                )
-            );
-        }
+            OperationId = result.OperationId,
+            SubmissionId = result.SubmissionId,
+            Action = result.Action,
+            ResultObjectId = result.ResultObjectId,
+            ResultCategoryId = result.ResultCategoryId,
+            CreatedAt = result.CreatedAt
+        });
     }
 
     [HttpGet("decision-operations/{operation_id:guid}")]

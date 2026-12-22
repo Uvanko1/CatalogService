@@ -31,7 +31,11 @@ public class SubmissionDecisionService : ISubmissionDecisionService
 
             if (submission == null)
             {
-                throw new KeyNotFoundException("Заявка не найдена");
+                throw new ApiException(
+                    StatusCodes.Status404NotFound,
+                    "SUBMISSION_NOT_FOUND",
+                    "Заявка не найдена"
+                );
             }
 
             var operationDecision =
@@ -43,7 +47,9 @@ public class SubmissionDecisionService : ISubmissionDecisionService
             {
                 if (operationDecision.SubmissionId != submissionId)
                 {
-                    throw new InvalidOperationException(
+                    throw new ApiException(
+                        StatusCodes.Status409Conflict,
+                        "OPERATION_ID_CONFLICT",
                         "OperationId уже использован для другой заявки"
                     );
                 }
@@ -56,7 +62,9 @@ public class SubmissionDecisionService : ISubmissionDecisionService
 
                 if (!sameDecision)
                 {
-                    throw new InvalidOperationException(
+                    throw new ApiException(
+                        StatusCodes.Status409Conflict,
+                        "OPERATION_ID_CONFLICT",
                         "OperationId уже использован с другими параметрами решения"
                     );
                 }
@@ -70,7 +78,9 @@ public class SubmissionDecisionService : ISubmissionDecisionService
 
             if (existingDecision != null)
             {
-                throw new InvalidOperationException(
+                throw new ApiException(
+                    StatusCodes.Status409Conflict,
+                    "SUBMISSION_ALREADY_PROCESSED",
                     "Заявка уже обработана другой операцией"
                 );
             }
@@ -120,12 +130,20 @@ public class SubmissionDecisionService : ISubmissionDecisionService
 
                     if (category == null)
                     {
-                        throw new KeyNotFoundException("Категория не найдена");
+                        throw new ApiException(
+                            StatusCodes.Status404NotFound,
+                            "CATEGORY_NOT_FOUND",
+                            "Категория не найдена"
+                        );
                     }
                 }
                 else
                 {
-                    throw new ArgumentException("Необходимо указать категорию");
+                    throw new ApiException(
+                        StatusCodes.Status400BadRequest,
+                        "CATEGORY_REQUIRED",
+                        "Необходимо указать категорию"
+                    );
                 }
 
                 newObject = new CatalogObject
@@ -191,12 +209,20 @@ public class SubmissionDecisionService : ISubmissionDecisionService
     {
         if (decision.OperationId == Guid.Empty)
         {
-            throw new ArgumentException("OperationId не может быть пустым");
+            throw new ApiException(
+                StatusCodes.Status400BadRequest,
+                "INVALID_OPERATION_ID",
+                "OperationId не может быть пустым"
+            );
         }
 
         if (!Enum.IsDefined(typeof(SubmissionDecisionAction), decision.Action))
         {
-            throw new ArgumentException("Недопустимое действие");
+            throw new ApiException(
+                StatusCodes.Status400BadRequest,
+                "INVALID_ACTION",
+                "Недопустимое действие"
+            );
         }
 
         if (decision.Action == SubmissionDecisionAction.Approve)
@@ -206,14 +232,18 @@ public class SubmissionDecisionService : ISubmissionDecisionService
 
             if (hasCategoryId && hasCategoryName)
             {
-                throw new ArgumentException(
+                throw new ApiException(
+                    StatusCodes.Status400BadRequest,
+                    "CONFLICTING_CATEGORY_PARAMETERS",
                     "Нельзя одновременно указывать ID и название категории"
                 );
             }
 
             if (hasCategoryId && decision.ResolvedCategoryId <= 0)
             {
-                throw new ArgumentException(
+                throw new ApiException(
+                    StatusCodes.Status400BadRequest,
+                    "INVALID_CATEGORY_ID",
                     "ID категории должен быть больше нуля"
                 );
             }
@@ -222,14 +252,18 @@ public class SubmissionDecisionService : ISubmissionDecisionService
             {
                 if (string.IsNullOrWhiteSpace(decision.ResolvedCategoryName))
                 {
-                    throw new ArgumentException(
+                    throw new ApiException(
+                        StatusCodes.Status400BadRequest,
+                        "INVALID_CATEGORY_NAME",
                         "Название категории не может быть пустым"
                     );
                 }
 
                 if (decision.ResolvedCategoryName.Trim().Length > 100)
                 {
-                    throw new ArgumentException(
+                    throw new ApiException(
+                        StatusCodes.Status400BadRequest,
+                        "CATEGORY_NAME_TOO_LONG",
                         "Название категории не должно превышать 100 символов"
                     );
                 }
@@ -237,7 +271,9 @@ public class SubmissionDecisionService : ISubmissionDecisionService
 
             if (decision.RejectionReason is not null)
             {
-                throw new ArgumentException(
+                throw new ApiException(
+                    StatusCodes.Status400BadRequest,
+                    "INVALID_REJECTION_REASON",
                     "При одобрении заявки нельзя указывать причину отклонения"
                 );
             }
@@ -247,19 +283,24 @@ public class SubmissionDecisionService : ISubmissionDecisionService
             if (decision.ResolvedCategoryId.HasValue ||
                 decision.ResolvedCategoryName is not null)
             {
-                throw new ArgumentException(
+                throw new ApiException(
+                    StatusCodes.Status400BadRequest,
+                    "CATEGORY_NOT_ALLOWED",
                     "При отклонении заявки нельзя указывать категорию"
                 );
             }
 
             if (decision.RejectionReason?.Length > 1000)
             {
-                throw new ArgumentException(
+                throw new ApiException(
+                    StatusCodes.Status400BadRequest,
+                    "REJECTION_REASON_TOO_LONG",
                     "Причина отклонения не должна превышать 1000 символов"
                 );
             }
         }
     }
+
     public async Task<SubmissionDecision?> GetByOperationIdAsync(Guid operationId)
     {
         return await _catalogStore.GetSubmissionDecisionByOperationIdAsync(

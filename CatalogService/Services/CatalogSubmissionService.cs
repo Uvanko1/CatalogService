@@ -31,7 +31,11 @@ public class CatalogSubmissionService : ICatalogSubmissionService
 
             if (category == null)
             {
-                throw new KeyNotFoundException("Категория не найдена");
+                throw new ApiException(
+                    StatusCodes.Status404NotFound,
+                    "CATEGORY_NOT_FOUND",
+                    "Категория не найдена"
+                );
             }
         }
         try
