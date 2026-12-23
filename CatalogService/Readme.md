@@ -6,10 +6,9 @@
 
 - [Назначение](#назначение)
 - [Авторизация](#авторизация)
+- [Формат ошибок](#формат-ошибок)
 - [Публичные эндпоинты](#публичные-эндпоинты)
 - [Внутренние эндпоинты](#внутренние-эндпоинты)
-- [Взаимодействие с другими сервисами](#взаимодействие-с-другими-сервисами)
-- [Известные особенности и замечания](#известные-особенности-и-замечания)
 
 ## Назначение
 
@@ -35,7 +34,7 @@
 Authorization: Bearer <user_access_token>
 ```
 
-Токен проверяется через UserService (introspection). Если токен неактивен или в ответе отсутствует `UserId`, возвращается `401 Unauthorized`.
+Токен проверяется через `UserService` (introspection). Если заголовок отсутствует, имеет неверный формат (схема отлична от `Bearer` или пустой параметр), токен неактивен либо в ответе отсутствует `UserId`, возвращается `401 Unauthorized` с кодом `UNAUTHORIZED`.
 
 ### Внутренняя
 
@@ -49,6 +48,28 @@ Authorization: Bearer <user_access_token>
 Authorization: Bearer <service_token>
 ```
 
+Проверка выполняется точным сравнением (`StringComparison.Ordinal`) после проверки схемы `Bearer` (без учёта регистра). При неверном, пустом или отсутствующем служебном токене возвращается `401 Unauthorized` с кодом `UNAUTHORIZED`.
+
+## Формат ошибок
+
+Ошибки контроллеров и бизнес-логики (`ErrorResponseFactory` / `ApiException`) возвращаются в едином формате `ErrorResponseDto`:
+
+```json
+{
+  "error": {
+    "code": "ILLEGAL_ARGUMENT_VALUE",
+    "message": "Некорректное значение limit",
+    "fields": null
+  },
+  "request_id": "0HN5..."
+}
+```
+
+- `error.code` — машинно-читаемый код ошибки;
+- `error.message` — текстовое описание ошибки;
+- `error.fields` — словарь ошибок по конкретным полям (может быть `null`);
+- `request_id` — идентификатор запроса (`HttpContext.TraceIdentifier`).
+
 ## Публичные эндпоинты
 
 ### 1. Получить список категорий
@@ -59,7 +80,7 @@ GET /catalog/categories
 
 Авторизация не требуется.
 
-**Ответ:** `200 OK`
+**Ответ:** `200 OK` (`CategoriesResponseDto`)
 
 ```json
 {
@@ -84,7 +105,7 @@ GET /catalog/categories
 }
 ```
 
-Поля:
+Поля элемента `items`:
 
 - `id` — идентификатор категории;
 - `name` — название категории;
@@ -94,52 +115,64 @@ GET /catalog/categories
 ### 2. Поиск объектов каталога
 
 ```
-GET /catalog/objects?q={q}&category_id={category_id}&page={page}
+GET /catalog/objects?q={q}&category_id={category_id}&limit={limit}&cursor={cursor}
 ```
 
 Авторизация не требуется.
 
-| Параметр      | Тип    | Обязательный | Описание                         |
-| ------------- | ------ | ------------ | -------------------------------- |
-| `q`           | string | Нет          | Поисковая строка                 |
-| `category_id` | int    | Нет          | Фильтр по категории              |
-| `page`        | int    | Нет          | Номер страницы, по умолчанию `1` |
+| Параметр      | Тип    | Обязательный | Описание                                            |
+| ------------- | ------ | ------------ | --------------------------------------------------- |
+| `q`           | string | Нет          | Поисковая строка                                    |
+| `category_id` | int    | Нет          | Фильтр по категории                                 |
+| `limit`       | int    | Нет          | Количество элементов на странице, по умолчанию `20` |
+| `cursor`      | int    | Нет          | Смещение (курсор) для пагинации, по умолчанию `0`   |
 
 Ограничения:
 
 - `q` и `category_id` нельзя использовать одновременно;
-- `category_id` должен быть больше 0;
-- `page` должен быть от 1 до 1000;
+- `category_id` должен быть больше `0`;
+- `limit` должен быть от `1` до `100`;
+- `cursor` должен быть не меньше `0`;
 - поисковая строка после удаления пробелов должна содержать минимум 2 символа.
 
-**Ответ:** `200 OK`
+**Ответ:** `200 OK` (`ObjectsResponseDto`)
 
 ```json
-[
-  {
-    "id": 42,
-    "title": "Интерстеллар",
-    "categoryId": 1,
-    "imageUrl": "https://storage.example/image",
-    "ratingSummary": {
-      "average": 8.5,
-      "count": 120
-    },
-    "ratingSummaryStatus": "available"
-  }
-]
+{
+  "items": [
+    {
+      "id": 42,
+      "title": "Интерстеллар",
+      "categoryId": 1,
+      "imageUrl": "[https://storage.example/image](https://storage.example/image)",
+      "ratingSummary": {
+        "average": 8.5,
+        "count": 120
+      },
+      "ratingSummaryStatus": "available"
+    }
+  ],
+  "nextCursor": 20
+}
 ```
 
-Поля:
+Поля ответа:
+
+- `items` — список превью объектов каталога (`ObjectPreviewDto`);
+- `nextCursor` — значение `cursor` для следующей страницы (`cursor + limit`), либо `null`, если элементов больше нет.
+
+Если по запросу ничего не найдено, возвращается `{ "items": [], "nextCursor": null }` без обращения к `CollectionService`.
+
+Поля элемента `items`:
 
 - `id` — ID объекта;
 - `title` — название;
 - `categoryId` — ID категории;
-- `imageUrl` — ссылка на изображение;
+- `imageUrl` — временная ссылка на изображение (или `null`, если изображения нет);
 - `ratingSummary` — сводка пользовательских оценок;
-- `ratingSummaryStatus` — состояние получения рейтинга.
+- `ratingSummaryStatus` — состояние получения рейтинга (`available` или `unavailable`).
 
-Если CollectionService недоступен, объект всё равно возвращается, но:
+Если `CollectionService` недоступен (`HttpRequestException` или `TaskCanceledException`), объект всё равно возвращается, но:
 
 ```json
 {
@@ -164,11 +197,11 @@ GET /catalog/objects?q={q}&category_id={category_id}&page={page}
 
 **Возможные ошибки:**
 
-| HTTP | Код                      | Причина                                   |
-| ---- | ------------------------ | ----------------------------------------- |
-| 400  | `CONFLICTING_FILTERS`    | Одновременно переданы `q` и `category_id` |
-| 400  | `ILLEGAL_ARGUMENT_VALUE` | Некорректный `category_id` или `page`     |
-| 400  | `QUERY_TOO_SHORT`        | Поисковая строка короче двух символов     |
+| HTTP | Код                      | Причина                                          |
+| ---- | ------------------------ | ------------------------------------------------ |
+| 400  | `CONFLICTING_FILTERS`    | Одновременно переданы `q` и `category_id`        |
+| 400  | `ILLEGAL_ARGUMENT_VALUE` | Некорректный `category_id`, `limit` или `cursor` |
+| 400  | `QUERY_TOO_SHORT`        | Поисковая строка короче двух символов            |
 
 ### 3. Получить объект по ID
 
@@ -176,9 +209,9 @@ GET /catalog/objects?q={q}&category_id={category_id}&page={page}
 GET /catalog/objects/{id}
 ```
 
-Авторизация не требуется. `id` — ID объекта каталога, должен быть больше 0.
+Авторизация не требуется. `id` — ID объекта каталога, должен быть больше `0`.
 
-**Ответ:** `200 OK`
+**Ответ:** `200 OK` (`CatalogObjectDto`)
 
 ```json
 {
@@ -186,7 +219,7 @@ GET /catalog/objects/{id}
   "title": "Интерстеллар",
   "description": "Фантастический фильм",
   "categoryId": 1,
-  "imageUrl": "https://storage.example/image",
+  "imageUrl": "[https://storage.example/image](https://storage.example/image)",
   "ratingSummary": {
     "average": 8.5,
     "count": 120
@@ -195,6 +228,8 @@ GET /catalog/objects/{id}
 }
 ```
 
+Поведение `imageUrl`, `ratingSummary` и `ratingSummaryStatus` аналогично `GET /catalog/objects`.
+
 **Возможные ошибки:**
 
 | HTTP | Код                      | Причина          |
@@ -202,18 +237,8 @@ GET /catalog/objects/{id}
 | 400  | `ILLEGAL_ARGUMENT_VALUE` | ID меньше 1      |
 | 404  | `NOT_FOUND`              | Объект не найден |
 
-### 4–7. Импорт объектов
 
-Запускают импорт из внешних источников. Авторизация в текущей реализации контроллера не требуется. Ответ: `200 OK` без тела.
-
-| Эндпоинт                           | Сервис импорта        |
-| ---------------------------------- | --------------------- |
-| `POST /catalog/objects/films/import` | `FilmsImportService`  |
-| `POST /catalog/objects/anime/import` | `AnimeImportService`  |
-| `POST /catalog/objects/games/import` | `GamesImportService`  |
-| `POST /catalog/objects/books/import` | `BooksImportService`  |
-
-### 8. Создать заявку на добавление объекта
+### 4. Создать заявку на добавление объекта
 
 ```
 POST /catalog/submissions
@@ -223,15 +248,17 @@ Authorization: Bearer <user_access_token>
 
 Авторизация обязательна. Принимает `CatalogSubmissionDto`.
 
-| Поле                     | Тип    | Обязательное | Ограничения                         |
-| ------------------------ | ------ | ------------ | ----------------------------------- |
-| `title`                  | string | Да           | От 1 до 200 символов                |
-| `category_id`            | int    | Условно      | ID существующей категории, больше 0 |
-| `proposed_category_name` | string | Условно      | От 1 до 100 символов                |
-| `decription`             | string | Нет          | До 5000 символов                    |
-| `image`                  | file   | Нет          | Файл изображения                    |
+| Поле                     | Тип    | Обязательное | Ограничения                                             |
+| ------------------------ | ------ | ------------ | ------------------------------------------------------- |
+| `title`                  | string | Да           | От 1 до 200 символов (после обрезки пробелов)           |
+| `category_id`            | int    | Условно      | ID существующей категории, больше `0`                   |
+| `proposed_category_name` | string | Условно      | От 1 до 100 символов (после обрезки пробелов)           |
+| `description`            | string | Нет          | До 5000 символов (проверяется до обрезки пробелов)      |
+| `image`                  | file   | Нет          | Файл изображения                                        |
 
 Необходимо передать **ровно одно** из полей: `category_id` или `proposed_category_name`.
+
+Если указан `category_id`, проверяется существование категории в БД. Если передан файл `image`, он загружается в объектное хранилище под ключом `submissions/{guid}` (без дефисов); при ошибке сохранения заявки загруженный файл удаляется. Значения `title`, `description` и `proposed_category_name` сохраняются после `Trim()`, статус устанавливается в `pending`.
 
 Пример запроса:
 
@@ -240,7 +267,7 @@ curl -X POST "http://localhost:5000/catalog/submissions" \
   -H "Authorization: Bearer USER_TOKEN" \
   -F "title=Интерстеллар" \
   -F "category_id=1" \
-  -F "decription=Фантастический фильм"
+  -F "description=Фантастический фильм"
 ```
 
 Пример с предложением новой категории:
@@ -252,7 +279,7 @@ curl -X POST "http://localhost:5000/catalog/submissions" \
   -F "proposed_category_name=Настольные игры"
 ```
 
-**Ответ:** `201 Created`
+**Ответ:** `201 Created` (`CatalogSubmissionCreatedDto`)
 
 ```json
 {
@@ -262,18 +289,21 @@ curl -X POST "http://localhost:5000/catalog/submissions" \
 }
 ```
 
-Поля: `id` — ID заявки; `status` — статус заявки; `createdAt` — дата создания.
+Поля:
+
+- `id` — ID заявки;
+- `status` — статус заявки (`pending`);
+- `createdAt` — дата создания (UTC).
 
 **Возможные ошибки:**
 
-| HTTP | Причина                                   |
-| ---- | ----------------------------------------- |
-| 400  | Некорректные данные формы                 |
-| 401  | Пользовательский токен не прошёл проверку |
+| HTTP | Код                  | Причина                                   |
+| ---- | -------------------- | ----------------------------------------- |
+| 400  | —                    | Некорректные данные формы                 |
+| 401  | `UNAUTHORIZED`       | Пользовательский токен не прошёл проверку |
+| 404  | `CATEGORY_NOT_FOUND` | Указанная категория не найдена            |
 
-> В DTO указано `[FromForm(Name = "decription")]` — это опечатка (см. [замечания](#известные-особенности-и-замечания)).
-
-### 9. Получить свои заявки
+### 5. Получить свои заявки
 
 ```
 GET /catalog/submissions/me
@@ -282,7 +312,7 @@ Authorization: Bearer <user_access_token>
 
 Авторизация обязательна.
 
-**Ответ:** `200 OK`
+**Ответ:** `200 OK` (`CatalogSubmissionsDto`)
 
 ```json
 {
@@ -295,7 +325,7 @@ Authorization: Bearer <user_access_token>
       "proposedCategoryName": null,
       "status": "pending",
       "createdAt": "2026-12-19T10:00:00Z",
-      "imageUrl": "https://storage.example/image",
+      "imageUrl": "[https://storage.example/image](https://storage.example/image)",
       "resultObjectId": null,
       "rejectionReason": null
     }
@@ -303,7 +333,7 @@ Authorization: Bearer <user_access_token>
 }
 ```
 
-Поля:
+Поля элемента `items`:
 
 - `id` — ID заявки;
 - `title` — название;
@@ -312,11 +342,15 @@ Authorization: Bearer <user_access_token>
 - `proposedCategoryName` — название предложенной категории;
 - `status` — статус заявки;
 - `createdAt` — дата создания;
-- `imageUrl` — временная ссылка на изображение;
+- `imageUrl` — временная ссылка на изображение (presigned URL на 15 минут, либо `null`);
 - `resultObjectId` — ID созданного объекта после одобрения;
 - `rejectionReason` — причина отклонения.
 
-**Возможная ошибка:** `401 Unauthorized`.
+**Возможные ошибки:**
+
+| HTTP | Код            | Причина                                   |
+| ---- | -------------- | ----------------------------------------- |
+| 401  | `UNAUTHORIZED` | Пользовательский токен не прошёл проверку |
 
 ## Внутренние эндпоинты
 
@@ -324,7 +358,7 @@ Authorization: Bearer <user_access_token>
 
 ```
 POST /internal/catalog/objects/resolve
-Authorization: Bearer <CommunityServiceToken | CollectionServiceToken>
+Authorization: Bearer <CommunityServiceToken CollectionServiceToken |>
 Content-Type: application/json
 ```
 
@@ -338,7 +372,7 @@ Content-Type: application/json
 }
 ```
 
-**Ответ:** `200 OK`
+**Ответ:** `200 OK` (`ResolveCatalogObjectsResponseDto`)
 
 ```json
 {
@@ -347,7 +381,7 @@ Content-Type: application/json
       "id": 42,
       "title": "Интерстеллар",
       "categoryId": 1,
-      "imageUrl": "https://storage.example/image",
+      "imageUrl": "[https://storage.example/image](https://storage.example/image)",
       "capabilities": {
         "supportsStatus": true,
         "allowedStatuses": ["planned", "watching", "completed"]
@@ -363,7 +397,17 @@ Content-Type: application/json
 ```
 
 - `items` — найденные объекты (`id`, `title`, `categoryId`, `imageUrl`, `capabilities`, `ratingSummary`);
-- `notFoundIds` — ID объектов, которые не найдены.
+- `notFoundIds` — уникальные ID объектов, которые не найдены.
+
+Если ни один объект не найден, сервис не обращается к `CollectionService` и сразу возвращает пустой `items` и список уникальных `notFoundIds`.
+
+> Если `CollectionService` недоступен или у объекта нет оценок, в `ratingSummary` возвращается `{ "average": null, "count": 0 }`. Поле `ratingSummaryStatus` в этом эндпоинте отсутствует.
+
+**Возможные ошибки:**
+
+| HTTP | Код            | Причина                          |
+| ---- | -------------- | -------------------------------- |
+| 401  | `UNAUTHORIZED` | Недействительный служебный токен |
 
 ### 2. Получить заявки на модерацию
 
@@ -372,9 +416,9 @@ GET /internal/catalog/submissions
 Authorization: Bearer <ModerationServiceToken>
 ```
 
-Возвращает заявки со статусом `pending`.
+Возвращает заявки со статусом `pending`. Ссылки `imageUrl` формируются как presigned URL на 15 минут (или `null`, если изображения нет).
 
-**Ответ:** `200 OK`
+**Ответ:** `200 OK` (`CatalogSubmissionsDto`)
 
 ```json
 {
@@ -387,13 +431,19 @@ Authorization: Bearer <ModerationServiceToken>
       "proposedCategoryName": "Настольные игры",
       "status": "pending",
       "createdAt": "2026-12-19T10:00:00Z",
-      "imageUrl": "https://storage.example/image",
+      "imageUrl": "[https://storage.example/image](https://storage.example/image)",
       "resultObjectId": null,
       "rejectionReason": null
     }
   ]
 }
 ```
+
+**Возможные ошибки:**
+
+| HTTP | Код            | Причина                          |
+| ---- | -------------- | -------------------------------- |
+| 401  | `UNAUTHORIZED` | Недействительный служебный токен |
 
 ### 3. Принять решение по заявке
 
@@ -403,7 +453,7 @@ Authorization: Bearer <ModerationServiceToken>
 Content-Type: application/json
 ```
 
-`id` — ID заявки. Тело запроса — `SubmissionDecisionDto`.
+`id` — целочисленный ID заявки (`int`). Тело запроса — `SubmissionDecisionDto`.
 
 **Одобрение:**
 
@@ -417,14 +467,16 @@ Content-Type: application/json
 }
 ```
 
-При одобрении:
+Правила при одобрении (`approve`):
 
-- можно указать `resolvedCategoryId` для существующей категории;
-- можно указать `resolvedCategoryName` для новой категории;
-- одновременно указывать оба поля нельзя;
-- если оба поля отсутствуют, используется категория из исходной заявки.
+- `operationId` не должен быть пустым GUID (`00000000-0000-0000-0000-000000000000`);
+- можно указать `resolvedCategoryId` (больше `0`) для существующей категории;
+- можно указать `resolvedCategoryName` (непустое, от 1 до 100 символов после обрезки пробелов) для выбора/создания категории по имени;
+- одновременно указывать `resolvedCategoryId` и `resolvedCategoryName` нельзя;
+- если оба поля отсутствуют (`null`), используются `categoryId` и `proposedCategoryName` из исходной заявки;
+- `rejectionReason` должен быть `null`.
 
-Если указано название новой категории, сервис сначала ищет категорию с нормализованным названием, и только если её нет — создаёт новую.
+Если указано название категории, сервис нормализует его (`Trim()`, `ToLowerInvariant()`, замена последовательностей пробельных символов `\s+` на `_`), ищет категорию по нормализованному названию и только при её отсутствии создаёт новую (с `Name = categoryName.Trim()`). При успешном одобрении создаётся объект каталога (с названием, описанием и `ImageKey` заявки), статус заявки меняется на `approved`, заполняется `resultObjectId`.
 
 **Отклонение:**
 
@@ -438,13 +490,13 @@ Content-Type: application/json
 }
 ```
 
-При отклонении:
+Правила при отклонении (`reject`):
 
-- категорию указывать нельзя;
-- причина отклонения необязательна;
-- максимальная длина причины — 1000 символов.
+- `resolvedCategoryId` и `resolvedCategoryName` должны быть `null`;
+- `rejectionReason` необязателен, максимальная длина — 1000 символов (проверяется до обрезки пробелов);
+- при сохранении статус заявки меняется на `rejected`; если причина состоит только из пробелов, в заявку записывается `null`, иначе — значение после `Trim()`.
 
-**Ответ:** `200 OK`
+**Ответ:** `200 OK` (`SubmissionDecisionResponseDto`)
 
 ```json
 {
@@ -461,21 +513,32 @@ Content-Type: application/json
 
 - `operationId` — уникальный ID операции;
 - `submissionId` — ID заявки;
-- `action` — принятое решение;
-- `resultObjectId` — ID созданного объекта;
-- `resultCategoryId` — ID категории;
-- `createdAt` — дата принятия решения.
+- `action` — принятое решение (`approve` или `reject`);
+- `resultObjectId` — ID созданного объекта (или `null` при отклонении);
+- `resultCategoryId` — ID категории (или `null` при отклонении);
+- `createdAt` — дата принятия решения (UTC).
 
 **Возможные ошибки:**
 
-| HTTP | Причина                                                    |
-| ---- | ---------------------------------------------------------- |
-| 400  | Некорректные параметры решения                             |
-| 401  | Неверный внутренний токен                                  |
-| 404  | Заявка или категория не найдена                            |
-| 409  | Заявка уже обработана или `operationId` занят другой заявкой |
+| HTTP | Код                               | Причина                                                                              |
+| ---- | --------------------------------- | ------------------------------------------------------------------------------------ |
+| 400  | `INVALID_OPERATION_ID`            | `operationId` пустой (`Guid.Empty`)                                                  |
+| 400  | `INVALID_ACTION`                  | Недопустимое значение `action`                                                       |
+| 400  | `CONFLICTING_CATEGORY_PARAMETERS` | При `approve` одновременно указаны `resolvedCategoryId` и `resolvedCategoryName`     |
+| 400  | `INVALID_CATEGORY_ID`             | При `approve` указан `resolvedCategoryId` меньше или равный `0`                      |
+| 400  | `INVALID_CATEGORY_NAME`           | При `approve` передан пустой или состоящий только из пробелов `resolvedCategoryName` |
+| 400  | `CATEGORY_NAME_TOO_LONG`          | При `approve` длина `resolvedCategoryName` после `Trim()` превышает 100 символов     |
+| 400  | `INVALID_REJECTION_REASON`        | При `approve` передан `rejectionReason` (не `null`)                                  |
+| 400  | `CATEGORY_NOT_ALLOWED`            | При `reject` указаны `resolvedCategoryId` или `resolvedCategoryName`                 |
+| 400  | `REJECTION_REASON_TOO_LONG`       | При `reject` длина `rejectionReason` до `Trim()` превышает 1000 символов             |
+| 400  | `CATEGORY_REQUIRED`               | При `approve` категория не задана ни в запросе, ни в исходной заявке                 |
+| 401  | `UNAUTHORIZED`                    | Недействительный служебный токен                                                     |
+| 404  | `SUBMISSION_NOT_FOUND`            | Заявка не найдена                                                                    |
+| 404  | `CATEGORY_NOT_FOUND`              | Указанная категория не найдена                                                       |
+| 409  | `OPERATION_ID_CONFLICT`           | `operationId` уже использован для другой заявки или с другими параметрами решения    |
+| 409  | `SUBMISSION_ALREADY_PROCESSED`    | Заявка уже обработана другой операцией                                               |
 
-**Идемпотентность:** `operationId` гарантирует, что повторный запрос с тем же ID для той же заявки вернёт ранее сохранённое решение.
+**Идемпотентность:** операция выполняется в транзакции с блокировкой строки заявки (`GetSubmissionForUpdateAsync`). Повторный запрос с тем же `operationId` для той же заявки и совпадающими параметрами вернёт ранее сохранённое решение без повторного создания объекта.
 
 ### 4. Получить результат операции модерации
 
@@ -486,7 +549,7 @@ Authorization: Bearer <ModerationServiceToken>
 
 `operation_id` — GUID операции.
 
-**Ответ:** `200 OK` — `SubmissionDecisionResponseDto`:
+**Ответ:** `200 OK` (`SubmissionDecisionResponseDto`)
 
 ```json
 {
@@ -499,4 +562,17 @@ Authorization: Bearer <ModerationServiceToken>
 }
 ```
 
-Если операция не найдена — `404 Not Found`.
+**Возможные ошибки:**
+
+| HTTP | Код            | Причина                              |
+| ---- | -------------- | ------------------------------------ |
+| 401  | `UNAUTHORIZED` | Недействительный служебный токен     |
+| 404  | `NOT_FOUND`    | Операция принятия решения не найдена |
+
+
+### Входящие внутренние вызовы
+
+- **CommunityService** и **CollectionService**: `POST /internal/catalog/objects/resolve`.
+- **ModerationService**: `GET /internal/catalog/submissions`, `POST /internal/catalog/submissions/{id}/decision`, `GET /internal/catalog/decision-operations/{operation_id}`.
+
+
