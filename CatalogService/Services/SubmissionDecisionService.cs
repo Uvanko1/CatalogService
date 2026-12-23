@@ -142,7 +142,12 @@ public class SubmissionDecisionService : ISubmissionDecisionService
                     throw new ApiException(
                         StatusCodes.Status400BadRequest,
                         "CATEGORY_REQUIRED",
-                        "Необходимо указать категорию"
+                        "Необходимо указать категорию",
+                        new Dictionary<string, string>
+                        {
+                            ["resolvedCategoryId"] = "Необходимо указать категорию",
+                            ["resolvedCategoryName"] = "Необходимо указать категорию"
+                        }
                     );
                 }
 
@@ -212,7 +217,11 @@ public class SubmissionDecisionService : ISubmissionDecisionService
             throw new ApiException(
                 StatusCodes.Status400BadRequest,
                 "INVALID_OPERATION_ID",
-                "OperationId не может быть пустым"
+                "OperationId не может быть пустым",
+                new Dictionary<string, string>
+                {
+                    ["operationId"] = "OperationId не может быть пустым"
+                }
             );
         }
 
@@ -221,7 +230,11 @@ public class SubmissionDecisionService : ISubmissionDecisionService
             throw new ApiException(
                 StatusCodes.Status400BadRequest,
                 "INVALID_ACTION",
-                "Недопустимое действие"
+                "Недопустимое действие",
+                new Dictionary<string, string>
+                {
+                    ["action"] = "Недопустимое действие"
+                }
             );
         }
 
@@ -235,7 +248,12 @@ public class SubmissionDecisionService : ISubmissionDecisionService
                 throw new ApiException(
                     StatusCodes.Status400BadRequest,
                     "CONFLICTING_CATEGORY_PARAMETERS",
-                    "Нельзя одновременно указывать ID и название категории"
+                    "Нельзя одновременно указывать ID и название категории",
+                    new Dictionary<string, string>
+                    {
+                        ["resolvedCategoryId"] = "Нельзя указывать одновременно с resolvedCategoryName",
+                        ["resolvedCategoryName"] = "Нельзя указывать одновременно с resolvedCategoryId"
+                    }
                 );
             }
 
@@ -244,7 +262,11 @@ public class SubmissionDecisionService : ISubmissionDecisionService
                 throw new ApiException(
                     StatusCodes.Status400BadRequest,
                     "INVALID_CATEGORY_ID",
-                    "ID категории должен быть больше нуля"
+                    "ID категории должен быть больше нуля",
+                    new Dictionary<string, string>
+                    {
+                        ["resolvedCategoryId"] = "ID категории должен быть больше нуля"
+                    }
                 );
             }
 
@@ -255,7 +277,11 @@ public class SubmissionDecisionService : ISubmissionDecisionService
                     throw new ApiException(
                         StatusCodes.Status400BadRequest,
                         "INVALID_CATEGORY_NAME",
-                        "Название категории не может быть пустым"
+                        "Название категории не может быть пустым",
+                        new Dictionary<string, string>
+                        {
+                            ["resolvedCategoryName"] = "Название категории не может быть пустым"
+                        }
                     );
                 }
 
@@ -264,7 +290,11 @@ public class SubmissionDecisionService : ISubmissionDecisionService
                     throw new ApiException(
                         StatusCodes.Status400BadRequest,
                         "CATEGORY_NAME_TOO_LONG",
-                        "Название категории не должно превышать 100 символов"
+                        "Название категории не должно превышать 100 символов",
+                        new Dictionary<string, string>
+                        {
+                            ["resolvedCategoryName"] = "Название категории не должно превышать 100 символов"
+                        }
                     );
                 }
             }
@@ -274,7 +304,11 @@ public class SubmissionDecisionService : ISubmissionDecisionService
                 throw new ApiException(
                     StatusCodes.Status400BadRequest,
                     "INVALID_REJECTION_REASON",
-                    "При одобрении заявки нельзя указывать причину отклонения"
+                    "При одобрении заявки нельзя указывать причину отклонения",
+                    new Dictionary<string, string>
+                    {
+                        ["rejectionReason"] = "При одобрении заявки нельзя указывать причину отклонения"
+                    }
                 );
             }
         }
@@ -283,10 +317,23 @@ public class SubmissionDecisionService : ISubmissionDecisionService
             if (decision.ResolvedCategoryId.HasValue ||
                 decision.ResolvedCategoryName is not null)
             {
+                var fields = new Dictionary<string, string>();
+
+                if (decision.ResolvedCategoryId.HasValue)
+                {
+                    fields["resolvedCategoryId"] = "При отклонении заявки нельзя указывать категорию";
+                }
+
+                if (decision.ResolvedCategoryName is not null)
+                {
+                    fields["resolvedCategoryName"] = "При отклонении заявки нельзя указывать категорию";
+                }
+
                 throw new ApiException(
                     StatusCodes.Status400BadRequest,
                     "CATEGORY_NOT_ALLOWED",
-                    "При отклонении заявки нельзя указывать категорию"
+                    "При отклонении заявки нельзя указывать категорию",
+                    fields
                 );
             }
 
@@ -295,7 +342,11 @@ public class SubmissionDecisionService : ISubmissionDecisionService
                 throw new ApiException(
                     StatusCodes.Status400BadRequest,
                     "REJECTION_REASON_TOO_LONG",
-                    "Причина отклонения не должна превышать 1000 символов"
+                    "Причина отклонения не должна превышать 1000 символов",
+                    new Dictionary<string, string>
+                    {
+                        ["rejectionReason"] = "Причина отклонения не должна превышать 1000 символов"
+                    }
                 );
             }
         }

@@ -52,14 +52,16 @@ Authorization: Bearer <service_token>
 
 ## Формат ошибок
 
-Ошибки контроллеров и бизнес-логики (`ErrorResponseFactory` / `ApiException`) возвращаются в едином формате `ErrorResponseDto`:
+Ошибки контроллеров, автоматической валидации `[ApiController]` (через `InvalidModelStateResponseFactory`) и бизнес-логики (`ErrorResponseFactory` / `ApiException`) возвращаются в едином формате `ErrorResponseDto`:
 
 ```json
 {
   "error": {
     "code": "ILLEGAL_ARGUMENT_VALUE",
     "message": "Некорректное значение limit",
-    "fields": null
+    "fields": {
+      "limit": "Значение должно быть от 1 до 100"
+    }
   },
   "request_id": "0HN5..."
 }
@@ -67,8 +69,23 @@ Authorization: Bearer <service_token>
 
 - `error.code` — машинно-читаемый код ошибки;
 - `error.message` — текстовое описание ошибки;
-- `error.fields` — словарь ошибок по конкретным полям (может быть `null`);
+- `error.fields` — словарь ошибок по конкретным полям (для ошибок, не привязанных к конкретному полю, равен `null`);
 - `request_id` — идентификатор запроса (`HttpContext.TraceIdentifier`).
+
+Пример ответа при ошибке валидации модели (`400 VALIDATION_ERROR`):
+
+```json
+{
+  "error": {
+    "code": "VALIDATION_ERROR",
+    "message": "Ошибка валидации входных данных",
+    "fields": {
+      "category_id": "ID категории должен быть больше нуля"
+    }
+  },
+  "request_id": "0HN5..."
+}
+```
 
 ## Публичные эндпоинты
 
@@ -197,11 +214,12 @@ GET /catalog/objects?q={q}&category_id={category_id}&limit={limit}&cursor={curso
 
 **Возможные ошибки:**
 
-| HTTP | Код                      | Причина                                          |
-| ---- | ------------------------ | ------------------------------------------------ |
-| 400  | `CONFLICTING_FILTERS`    | Одновременно переданы `q` и `category_id`        |
-| 400  | `ILLEGAL_ARGUMENT_VALUE` | Некорректный `category_id`, `limit` или `cursor` |
-| 400  | `QUERY_TOO_SHORT`        | Поисковая строка короче двух символов            |
+| HTTP | Код                      | `error.fields`                  | Причина                                                                      |
+| ---- | ------------------------ | ------------------------------- | ---------------------------------------------------------------------------- |
+| 400  | `VALIDATION_ERROR`       | поля с ошибкой                  | Ошибка привязки типов query-параметров (`category_id`, `limit` или `cursor`) |
+| 400  | `CONFLICTING_FILTERS`    | `q`, `category_id`              | Одновременно переданы `q` и `category_id`                                    |
+| 400  | `ILLEGAL_ARGUMENT_VALUE` | `category_id`, `limit`, `cursor`| Некорректный `category_id`, `limit` или `cursor`                             |
+| 400  | `QUERY_TOO_SHORT`        | `q`                             | Поисковая строка короче двух символов                                        |
 
 ### 3. Получить объект по ID
 
@@ -232,10 +250,11 @@ GET /catalog/objects/{id}
 
 **Возможные ошибки:**
 
-| HTTP | Код                      | Причина          |
-| ---- | ------------------------ | ---------------- |
-| 400  | `ILLEGAL_ARGUMENT_VALUE` | ID меньше 1      |
-| 404  | `NOT_FOUND`              | Объект не найден |
+| HTTP | Код                      | `error.fields` | Причина                                  |
+| ---- | ------------------------ | -------------- | ---------------------------------------- |
+| 400  | `VALIDATION_ERROR`       | `id`           | Некорректный формат `id` (не целое число)|
+| 400  | `ILLEGAL_ARGUMENT_VALUE` | `id`           | ID меньше `1`                            |
+| 404  | `NOT_FOUND`              | —              | Объект не найден                         |
 
 
 ### 4. Создать заявку на добавление объекта
@@ -248,13 +267,13 @@ Authorization: Bearer <user_access_token>
 
 Авторизация обязательна. Принимает `CatalogSubmissionDto`.
 
-| Поле                     | Тип    | Обязательное | Ограничения                                             |
-| ------------------------ | ------ | ------------ | ------------------------------------------------------- |
-| `title`                  | string | Да           | От 1 до 200 символов (после обрезки пробелов)           |
-| `category_id`            | int    | Условно      | ID существующей категории, больше `0`                   |
-| `proposed_category_name` | string | Условно      | От 1 до 100 символов (после обрезки пробелов)           |
-| `description`            | string | Нет          | До 5000 символов (проверяется до обрезки пробелов)      |
-| `image`                  | file   | Нет          | Файл изображения                                        |
+| Поле                     | Тип    | Обязательное | Ограничения                                        |
+| ------------------------ | ------ | ------------ | -------------------------------------------------- |
+| `title`                  | string | Да           | От 1 до 200 символов (после обрезки пробелов)      |
+| `category_id`            | int    | Условно      | ID существующей категории, больше `0`              |
+| `proposed_category_name` | string | Условно      | От 1 до 100 символов (после обрезки пробелов)      |
+| `description`            | string | Нет          | До 5000 символов (проверяется до обрезки пробелов) |
+| `image`                  | file   | Нет          | Файл изображения                                   |
 
 Необходимо передать **ровно одно** из полей: `category_id` или `proposed_category_name`.
 
@@ -297,11 +316,11 @@ curl -X POST "http://localhost:5000/catalog/submissions" \
 
 **Возможные ошибки:**
 
-| HTTP | Код                  | Причина                                   |
-| ---- | -------------------- | ----------------------------------------- |
-| 400  | `VALIDATION_ERROR`   | Некорректные данные формы                 |
-| 401  | `UNAUTHORIZED`       | Пользовательский токен не прошёл проверку |
-| 404  | `CATEGORY_NOT_FOUND` | Указанная категория не найдена            |
+| HTTP | Код                  | `error.fields` | Причина                                   |
+| ---- | -------------------- | -------------- | ----------------------------------------- |
+| 400  | `VALIDATION_ERROR`   | поля с ошибкой | Некорректные данные формы                 |
+| 401  | `UNAUTHORIZED`       | —              | Пользовательский токен не прошёл проверку |
+| 404  | `CATEGORY_NOT_FOUND` | —              | Указанная категория не найдена            |
 
 ### 5. Получить свои заявки
 
@@ -348,9 +367,9 @@ Authorization: Bearer <user_access_token>
 
 **Возможные ошибки:**
 
-| HTTP | Код            | Причина                                   |
-| ---- | -------------- | ----------------------------------------- |
-| 401  | `UNAUTHORIZED` | Пользовательский токен не прошёл проверку |
+| HTTP | Код            | `error.fields` | Причина                                   |
+| ---- | -------------- | -------------- | ----------------------------------------- |
+| 401  | `UNAUTHORIZED` | —              | Пользовательский токен не прошёл проверку |
 
 ## Внутренние эндпоинты
 
@@ -405,9 +424,10 @@ Content-Type: application/json
 
 **Возможные ошибки:**
 
-| HTTP | Код            | Причина                          |
-| ---- | -------------- | -------------------------------- |
-| 401  | `UNAUTHORIZED` | Недействительный служебный токен |
+| HTTP | Код                | `error.fields` | Причина                                           |
+| ---- | ------------------ | -------------- | ------------------------------------------------- |
+| 400  | `VALIDATION_ERROR` | поля с ошибкой | Некорректный JSON или неверные типы полей запроса |
+| 401  | `UNAUTHORIZED`     | —              | Недействительный служебный токен                  |
 
 ### 2. Получить заявки на модерацию
 
@@ -441,9 +461,9 @@ Authorization: Bearer <ModerationServiceToken>
 
 **Возможные ошибки:**
 
-| HTTP | Код            | Причина                          |
-| ---- | -------------- | -------------------------------- |
-| 401  | `UNAUTHORIZED` | Недействительный служебный токен |
+| HTTP | Код            | `error.fields` | Причина                          |
+| ---- | -------------- | -------------- | -------------------------------- |
+| 401  | `UNAUTHORIZED` | —              | Недействительный служебный токен |
 
 ### 3. Принять решение по заявке
 
@@ -453,7 +473,7 @@ Authorization: Bearer <ModerationServiceToken>
 Content-Type: application/json
 ```
 
-`id` — целочисленный ID заявки (`int`). Тело запроса — `SubmissionDecisionDto`.
+`id` — целочисленный ID заявки (`int`, ограничение маршрута `:int` — нецелочисленное значение вернёт `404` от маршрутизации, а не `400 VALIDATION_ERROR`). Тело запроса — `SubmissionDecisionDto`.
 
 **Одобрение:**
 
@@ -520,23 +540,24 @@ Content-Type: application/json
 
 **Возможные ошибки:**
 
-| HTTP | Код                               | Причина                                                                              |
-| ---- | --------------------------------- | ------------------------------------------------------------------------------------ |
-| 400  | `INVALID_OPERATION_ID`            | `operationId` пустой (`Guid.Empty`)                                                  |
-| 400  | `INVALID_ACTION`                  | Недопустимое значение `action`                                                       |
-| 400  | `CONFLICTING_CATEGORY_PARAMETERS` | При `approve` одновременно указаны `resolvedCategoryId` и `resolvedCategoryName`     |
-| 400  | `INVALID_CATEGORY_ID`             | При `approve` указан `resolvedCategoryId` меньше или равный `0`                      |
-| 400  | `INVALID_CATEGORY_NAME`           | При `approve` передан пустой или состоящий только из пробелов `resolvedCategoryName` |
-| 400  | `CATEGORY_NAME_TOO_LONG`          | При `approve` длина `resolvedCategoryName` после `Trim()` превышает 100 символов     |
-| 400  | `INVALID_REJECTION_REASON`        | При `approve` передан `rejectionReason` (не `null`)                                  |
-| 400  | `CATEGORY_NOT_ALLOWED`            | При `reject` указаны `resolvedCategoryId` или `resolvedCategoryName`                 |
-| 400  | `REJECTION_REASON_TOO_LONG`       | При `reject` длина `rejectionReason` до `Trim()` превышает 1000 символов             |
-| 400  | `CATEGORY_REQUIRED`               | При `approve` категория не задана ни в запросе, ни в исходной заявке                 |
-| 401  | `UNAUTHORIZED`                    | Недействительный служебный токен                                                     |
-| 404  | `SUBMISSION_NOT_FOUND`            | Заявка не найдена                                                                    |
-| 404  | `CATEGORY_NOT_FOUND`              | Указанная категория не найдена                                                       |
-| 409  | `OPERATION_ID_CONFLICT`           | `operationId` уже использован для другой заявки или с другими параметрами решения    |
-| 409  | `SUBMISSION_ALREADY_PROCESSED`    | Заявка уже обработана другой операцией                                               |
+| HTTP | Код                               | `error.fields`                                     | Причина                                                                              |
+| ---- | --------------------------------- | -------------------------------------------------- | ------------------------------------------------------------------------------------ |
+| 400  | `VALIDATION_ERROR`                | поля с ошибкой                                     | Некорректный JSON или неверные типы полей запроса                                    |
+| 400  | `INVALID_OPERATION_ID`            | `operationId`                                      | `operationId` пустой (`Guid.Empty`)                                                  |
+| 400  | `INVALID_ACTION`                  | `action`                                           | Недопустимое значение `action`                                                       |
+| 400  | `CONFLICTING_CATEGORY_PARAMETERS` | `resolvedCategoryId`, `resolvedCategoryName`       | При `approve` одновременно указаны `resolvedCategoryId` и `resolvedCategoryName`     |
+| 400  | `INVALID_CATEGORY_ID`             | `resolvedCategoryId`                               | При `approve` указан `resolvedCategoryId` меньше или равный `0`                      |
+| 400  | `INVALID_CATEGORY_NAME`           | `resolvedCategoryName`                             | При `approve` передан пустой или состоящий только из пробелов `resolvedCategoryName` |
+| 400  | `CATEGORY_NAME_TOO_LONG`          | `resolvedCategoryName`                             | При `approve` длина `resolvedCategoryName` после `Trim()` превышает 100 символов     |
+| 400  | `INVALID_REJECTION_REASON`        | `rejectionReason`                                  | При `approve` передан `rejectionReason` (не `null`)                                  |
+| 400  | `CATEGORY_NOT_ALLOWED`            | `resolvedCategoryId` и/или `resolvedCategoryName`  | При `reject` указаны `resolvedCategoryId` или `resolvedCategoryName`                 |
+| 400  | `REJECTION_REASON_TOO_LONG`       | `rejectionReason`                                  | При `reject` длина `rejectionReason` до `Trim()` превышает 1000 символов             |
+| 400  | `CATEGORY_REQUIRED`               | `resolvedCategoryId`, `resolvedCategoryName`       | При `approve` категория не задана ни в запросе, ни в исходной заявке                 |
+| 401  | `UNAUTHORIZED`                    | —                                                  | Недействительный служебный токен                                                     |
+| 404  | `SUBMISSION_NOT_FOUND`            | —                                                  | Заявка не найдена                                                                    |
+| 404  | `CATEGORY_NOT_FOUND`              | —                                                  | Указанная категория не найдена                                                       |
+| 409  | `OPERATION_ID_CONFLICT`           | —                                                  | `operationId` уже использован для другой заявки или с другими параметрами решения    |
+| 409  | `SUBMISSION_ALREADY_PROCESSED`    | —                                                  | Заявка уже обработана другой операцией                                               |
 
 **Идемпотентность:** операция выполняется в транзакции с блокировкой строки заявки (`GetSubmissionForUpdateAsync`). Повторный запрос с тем же `operationId` для той же заявки и совпадающими параметрами вернёт ранее сохранённое решение без повторного создания объекта.
 
@@ -547,7 +568,7 @@ GET /internal/catalog/decision-operations/{operation_id}
 Authorization: Bearer <ModerationServiceToken>
 ```
 
-`operation_id` — GUID операции.
+`operation_id` — GUID операции (ограничение маршрута `:guid` — невалидный GUID вернёт `404` от маршрутизации).
 
 **Ответ:** `200 OK` (`SubmissionDecisionResponseDto`)
 
@@ -564,15 +585,13 @@ Authorization: Bearer <ModerationServiceToken>
 
 **Возможные ошибки:**
 
-| HTTP | Код            | Причина                              |
-| ---- | -------------- | ------------------------------------ |
-| 401  | `UNAUTHORIZED` | Недействительный служебный токен     |
-| 404  | `NOT_FOUND`    | Операция принятия решения не найдена |
+| HTTP | Код            | `error.fields` | Причина                              |
+| ---- | -------------- | -------------- | ------------------------------------ |
+| 401  | `UNAUTHORIZED` | —              | Недействительный служебный токен     |
+| 404  | `NOT_FOUND`    | —              | Операция принятия решения не найдена |
 
 
 ### Входящие внутренние вызовы
 
 - **CommunityService** и **CollectionService**: `POST /internal/catalog/objects/resolve`.
 - **ModerationService**: `GET /internal/catalog/submissions`, `POST /internal/catalog/submissions/{id}/decision`, `GET /internal/catalog/decision-operations/{operation_id}`.
-
-

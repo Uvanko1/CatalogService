@@ -61,7 +61,12 @@ public class CatalogController: ControllerBase
                 ErrorResponseFactory.Create(
                     "CONFLICTING_FILTERS",
                     "Параметры q и category_id нельзя использовать одновременно",
-                    HttpContext.TraceIdentifier
+                    HttpContext.TraceIdentifier,
+                    new Dictionary<string, string>
+                    {
+                        ["q"] = "Нельзя использовать одновременно с category_id",
+                        ["category_id"] = "Нельзя использовать одновременно с q"
+                    }
                 )
             );
         }
@@ -72,7 +77,11 @@ public class CatalogController: ControllerBase
                 ErrorResponseFactory.Create(
                     "ILLEGAL_ARGUMENT_VALUE",
                     "Некорректное значение для категории",
-                    HttpContext.TraceIdentifier
+                    HttpContext.TraceIdentifier,
+                    new Dictionary<string, string>
+                    {
+                        ["category_id"] = "Значение должно быть больше 0"
+                    }
                 )
             );
         }
@@ -83,7 +92,11 @@ public class CatalogController: ControllerBase
                 ErrorResponseFactory.Create(
                     "ILLEGAL_ARGUMENT_VALUE",
                     "Некорректное значение limit",
-                    HttpContext.TraceIdentifier
+                    HttpContext.TraceIdentifier,
+                    new Dictionary<string, string>
+                    {
+                        ["limit"] = "Значение должно быть от 1 до 100"
+                    }
                 )
             );
         }
@@ -94,7 +107,11 @@ public class CatalogController: ControllerBase
                 ErrorResponseFactory.Create(
                     "ILLEGAL_ARGUMENT_VALUE",
                     "Некорректное значение cursor",
-                    HttpContext.TraceIdentifier
+                    HttpContext.TraceIdentifier,
+                    new Dictionary<string, string>
+                    {
+                        ["cursor"] = "Значение не может быть меньше 0"
+                    }
                 )
             );
         }
@@ -111,7 +128,11 @@ public class CatalogController: ControllerBase
                     ErrorResponseFactory.Create(
                         "QUERY_TOO_SHORT",
                         "Слишком маленькая длина поискового запроса",
-                        HttpContext.TraceIdentifier
+                        HttpContext.TraceIdentifier,
+                        new Dictionary<string, string>
+                        {
+                            ["q"] = "Поисковая строка должна содержать минимум 2 символа"
+                        }
                     )
                 );
             }
@@ -137,10 +158,15 @@ public class CatalogController: ControllerBase
                 ErrorResponseFactory.Create(
                     "ILLEGAL_ARGUMENT_VALUE",
                     "Некорректное значение для идентификатора объекта",
-                    HttpContext.TraceIdentifier
+                    HttpContext.TraceIdentifier,
+                    new Dictionary<string, string>
+                    {
+                        ["id"] = "Значение должно быть больше 0"
+                    }
                 )
             );
         }
+
         var catalogObject = await CatalogQueryService.GetObjectByIdAsync(id);
         if (catalogObject == null)
         {
@@ -152,6 +178,7 @@ public class CatalogController: ControllerBase
                 )
             );
         }
+
         return Ok(catalogObject);
     }
 
