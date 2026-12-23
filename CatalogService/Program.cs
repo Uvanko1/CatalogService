@@ -75,6 +75,35 @@ builder.Services.Configure<CollectionServiceOptions>(
 builder.Services.Configure<InternalServiceOptions>(
     builder.Configuration.GetSection("InternalService")
 );
+
+builder.Services.Configure<ApiBehaviorOptions>(options =>
+{
+    options.InvalidModelStateResponseFactory = context =>
+    {
+        var fields = context.ModelState
+            .Where(x => x.Value?.Errors.Count > 0)
+            .ToDictionary(
+                x => x.Key,
+                x =>
+                {
+                    var message = x.Value!.Errors.First().ErrorMessage;
+                    return string.IsNullOrWhiteSpace(message)
+                        ? "Некорректное значение"
+                        : message;
+                }
+            );
+
+        var response = ErrorResponseFactory.Create(
+            "VALIDATION_ERROR",
+            "Ошибка валидации входных данных",
+            context.HttpContext.TraceIdentifier,
+            fields
+        );
+
+        return new BadRequestObjectResult(response);
+    };
+});
+
 builder.Services.AddHttpClient<ICollectionServiceClient, CollectionServiceClient>();
 builder.Services.AddHttpClient<FilmsImportService>();
 builder.Services.AddHttpClient<AnimeImportService>();
